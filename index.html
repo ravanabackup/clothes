@@ -1,0 +1,906 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DryFit — Chandigarh Sector 8 | Trousers Drying Time (Live IST)</title>
+  <meta name="description" content="Estimate drying time for cotton–synthetic trousers using live temperature, humidity, and wind for Chandigarh Sector 8 (IST)." />
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <style>
+    :root{
+      --bg1:#050814;
+      --bg2:#071437;
+      --glow:#6ee7ff;
+      --glow2:#a78bfa;
+      --ok:#34d399;
+      --warn:#fbbf24;
+      --bad:#fb7185;
+    }
+    html,body{height:100%;}
+    body{
+      background:
+        radial-gradient(1200px 700px at 20% 15%, rgba(110,231,255,.18), transparent 60%),
+        radial-gradient(1000px 600px at 80% 25%, rgba(167,139,250,.18), transparent 55%),
+        radial-gradient(900px 550px at 55% 85%, rgba(52,211,153,.16), transparent 55%),
+        linear-gradient(180deg, var(--bg1), var(--bg2));
+      color:#eaf2ff;
+      overflow-x:hidden;
+    }
+    .noise:before{
+      content:"";
+      position:fixed;
+      inset:0;
+      pointer-events:none;
+      opacity:.06;
+      mix-blend-mode:overlay;
+      background-image:url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="3" stitchTiles="stitch"/></filter><rect width="160" height="160" filter="url(%23n)" opacity="0.55"/></svg>');
+      background-size:180px 180px;
+    }
+    .glass{
+      background: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.05));
+      border: 1px solid rgba(255,255,255,.14);
+      box-shadow: 0 20px 70px rgba(0,0,0,.45);
+      backdrop-filter: blur(10px);
+    }
+    .soft-border{border:1px solid rgba(255,255,255,.12);}
+    .pill{background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.14)}
+
+    .shimmer{
+      position: relative;
+      overflow:hidden;
+    }
+    .shimmer:after{
+      content:"";
+      position:absolute;
+      top:-50%; left:-50%;
+      width:200%; height:200%;
+      background: linear-gradient(120deg, transparent 45%, rgba(255,255,255,.12) 50%, transparent 55%);
+      transform: rotate(12deg);
+      animation: shimmer 2.8s linear infinite;
+    }
+    @keyframes shimmer{ 0%{transform:translateX(-35%) rotate(12deg)} 100%{transform:translateX(35%) rotate(12deg)} }
+
+    .ringGlow{ filter: drop-shadow(0 0 14px rgba(110,231,255,.25)); }
+    .mono{ font-variant-numeric: tabular-nums; }
+    #ring{ transition: stroke-dashoffset 800ms cubic-bezier(.2,.9,.2,1); }
+    #scoreBar{ transition: width 600ms cubic-bezier(.2,.9,.2,1); }
+
+    /* Mini chart canvas crispness */
+    canvas{ image-rendering: auto; }
+
+    /* Reduced motion */
+    @media (prefers-reduced-motion: reduce){
+      .shimmer:after{ animation:none; }
+    }
+  </style>
+</head>
+<body class="noise">
+  <div class="max-w-6xl mx-auto px-4 py-6">
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div class="flex items-start gap-3">
+        <div class="w-11 h-11 rounded-2xl glass flex items-center justify-center ring-1 ring-white/10">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" class="opacity-90">
+            <path d="M7 4h10l-1 7a4 4 0 0 1-4 3H12a4 4 0 0 1-4-3L7 4Z" stroke="white" stroke-width="1.6" stroke-linejoin="round"/>
+            <path d="M9 4v-1.2c0-.44.36-.8.8-.8h4.4c.44 0 .8.36.8.8V4" stroke="white" stroke-width="1.6" stroke-linecap="round"/>
+            <path d="M6 20h12" stroke="white" stroke-width="1.6" stroke-linecap="round"/>
+            <path d="M8.5 14.5 7.2 20" stroke="white" stroke-width="1.6" stroke-linecap="round"/>
+            <path d="M15.5 14.5 16.8 20" stroke="white" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight">DryFit</h1>
+          <p class="text-white/70 -mt-0.5">Cotton–synthetic trousers drying estimator • <span id="locLabel">Chandigarh Sector 8</span></p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 justify-between sm:justify-end">
+        <div class="pill rounded-xl px-3 py-2">
+          <div class="text-xs text-white/60">Current time (IST)</div>
+          <div id="clockIST" class="mono font-semibold">—</div>
+        </div>
+        <button id="refreshBtn" class="rounded-xl px-4 py-3 glass hover:bg-white/10 active:scale-[0.99] transition flex items-center gap-2">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+            <path d="M20 12a8 8 0 1 1-2.34-5.66" stroke="white" stroke-width="1.6" stroke-linecap="round"/>
+            <path d="M20 4v6h-6" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span class="font-medium">Refresh</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="mt-6 grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <!-- Big Result Card -->
+      <section class="glass rounded-3xl p-5 lg:col-span-2 relative overflow-hidden">
+        <div class="absolute inset-0 pointer-events-none opacity-90">
+          <div class="absolute -top-24 -left-24 w-72 h-72 rounded-full" style="background:radial-gradient(circle at 30% 30%, rgba(110,231,255,.25), transparent 60%)"></div>
+          <div class="absolute -bottom-28 -right-16 w-80 h-80 rounded-full" style="background:radial-gradient(circle at 30% 30%, rgba(167,139,250,.22), transparent 62%)"></div>
+        </div>
+
+        <div class="relative">
+          <div class="flex flex-col md:flex-row md:items-start gap-5">
+            <div class="flex-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span id="statusBadge" class="pill rounded-full px-3 py-1 text-xs text-white/80">Loading live weather…</span>
+                <span id="apiStamp" class="text-xs text-white/60">API time: —</span>
+              </div>
+
+              <h2 class="mt-3 text-xl sm:text-2xl font-semibold">Estimated drying time</h2>
+
+              <div class="mt-2 flex items-end gap-3">
+                <div>
+                  <div id="dryTime" class="text-4xl sm:text-5xl font-semibold tracking-tight mono">—</div>
+                  <div id="dryEta" class="text-sm text-white/70">Finish by: —</div>
+                </div>
+                <div class="ml-auto hidden sm:block">
+                  <div class="pill rounded-xl px-3 py-2">
+                    <div class="text-xs text-white/60">Drying score</div>
+                    <div class="flex items-center gap-2">
+                      <div id="scoreText" class="mono font-semibold">—</div>
+                      <div class="w-20 h-2 rounded-full bg-white/10 overflow-hidden">
+                        <div id="scoreBar" class="h-full w-0 rounded-full" style="background:linear-gradient(90deg, rgba(251,113,133,.9), rgba(251,191,36,.95), rgba(52,211,153,.95));"></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="pill rounded-2xl p-3">
+                  <div class="text-xs text-white/60">Temperature</div>
+                  <div class="mt-1 flex items-baseline gap-1">
+                    <div id="tempVal" class="text-lg font-semibold mono">—</div>
+                    <div class="text-sm text-white/70">°C</div>
+                  </div>
+                </div>
+                <div class="pill rounded-2xl p-3">
+                  <div class="text-xs text-white/60">Humidity</div>
+                  <div class="mt-1 flex items-baseline gap-1">
+                    <div id="humVal" class="text-lg font-semibold mono">—</div>
+                    <div class="text-sm text-white/70">%</div>
+                  </div>
+                </div>
+                <div class="pill rounded-2xl p-3">
+                  <div class="text-xs text-white/60">Wind</div>
+                  <div class="mt-1 flex items-baseline gap-1">
+                    <div id="windVal" class="text-lg font-semibold mono">—</div>
+                    <div class="text-sm text-white/70">km/h</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="mt-4 pill rounded-2xl p-3 text-sm text-white/75">
+                <div class="flex flex-wrap gap-x-6 gap-y-1">
+                  <div>Feels like drying: <span id="feelLabel" class="font-medium">—</span></div>
+                  <div>Dew point: <span id="dewVal" class="mono font-medium">—</span>°C</div>
+                  <div>Daylight: <span id="dayVal" class="font-medium">—</span></div>
+                </div>
+              </div>
+
+              <div class="mt-4 flex flex-wrap gap-2">
+                <button id="copyBtn" class="rounded-xl px-4 py-3 pill hover:bg-white/10 transition">Copy summary</button>
+                <a id="sourceLink" class="rounded-xl px-4 py-3 pill hover:bg-white/10 transition" href="https://open-meteo.com/" target="_blank" rel="noreferrer">Data: Open‑Meteo</a>
+                <span id="fetchStamp" class="text-xs text-white/55 self-center ml-auto">Fetched: —</span>
+              </div>
+            </div>
+
+            <!-- Ring + Controls -->
+            <aside class="md:w-[320px] w-full">
+              <div class="pill rounded-2xl p-4">
+                <div class="flex items-center justify-between">
+                  <div>
+                    <div class="text-xs text-white/60">Drying progress simulator</div>
+                    <div class="text-sm text-white/80">Uses next-hours forecast to estimate completion.</div>
+                  </div>
+                  <div class="w-20 h-20">
+                    <svg viewBox="0 0 120 120" class="ringGlow">
+                      <defs>
+                        <linearGradient id="grad" x1="0" y1="0" x2="1" y2="1">
+                          <stop offset="0" stop-color="#6ee7ff" stop-opacity="0.95"/>
+                          <stop offset="0.55" stop-color="#a78bfa" stop-opacity="0.95"/>
+                          <stop offset="1" stop-color="#34d399" stop-opacity="0.95"/>
+                        </linearGradient>
+                      </defs>
+                      <circle cx="60" cy="60" r="46" stroke="rgba(255,255,255,0.12)" stroke-width="10" fill="none" />
+                      <circle id="ring" cx="60" cy="60" r="46" stroke="url(#grad)" stroke-linecap="round" stroke-width="10" fill="none"
+                        stroke-dasharray="289" stroke-dashoffset="289" />
+                      <text id="ringText" x="60" y="66" text-anchor="middle" font-size="20" fill="rgba(255,255,255,.92)" class="mono" font-weight="700">—</text>
+                    </svg>
+                  </div>
+                </div>
+
+                <div class="mt-4 space-y-3">
+                  <div>
+                    <label class="text-xs text-white/60">Wetness (after wash)</label>
+                    <div class="mt-1 flex items-center gap-3">
+                      <input id="wetness" type="range" min="0.7" max="1.4" step="0.05" value="1.0" class="w-full" />
+                      <div id="wetnessLabel" class="mono text-sm w-12 text-right">1.00×</div>
+                    </div>
+                    <div class="text-[12px] text-white/55">1.00× = typical spin‑dried. Higher = wetter (takes longer).</div>
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-2">
+                    <div class="pill rounded-xl p-3">
+                      <label class="text-xs text-white/60">Placement</label>
+                      <select id="placement" class="mt-1 w-full bg-transparent text-white/90 outline-none">
+                        <option value="outdoor" selected>Outdoor</option>
+                        <option value="balcony">Balcony</option>
+                        <option value="indoor">Indoor</option>
+                      </select>
+                    </div>
+                    <div class="pill rounded-xl p-3">
+                      <label class="text-xs text-white/60">Sun / Shade</label>
+                      <select id="sun" class="mt-1 w-full bg-transparent text-white/90 outline-none">
+                        <option value="shade" selected>Shade</option>
+                        <option value="mixed">Mixed</option>
+                        <option value="sun">Direct sun</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="pill rounded-xl p-3">
+                    <label class="text-xs text-white/60">Extra airflow</label>
+                    <div class="mt-2 flex gap-2">
+                      <button data-air="none" class="airBtn flex-1 rounded-lg px-3 py-2 pill hover:bg-white/10 transition">None</button>
+                      <button data-air="fan" class="airBtn flex-1 rounded-lg px-3 py-2 pill hover:bg-white/10 transition">Fan</button>
+                      <button data-air="strong" class="airBtn flex-1 rounded-lg px-3 py-2 pill hover:bg-white/10 transition">Strong</button>
+                    </div>
+                  </div>
+
+                  <div class="text-[12px] text-white/55">
+                    This is an estimate based on evaporation physics + heuristics for trousers. Real drying varies with fabric thickness, spin cycle, shade, and sunlight.
+                  </div>
+                </div>
+              </div>
+            </aside>
+          </div>
+
+          <div class="mt-4 grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div class="pill rounded-2xl p-4 md:col-span-2">
+              <div class="flex items-center justify-between">
+                <div>
+                  <div class="text-xs text-white/60">Next 12 hours: drying power</div>
+                  <div class="text-sm text-white/80">Higher = faster drying (uses forecast temperature/humidity/wind).</div>
+                </div>
+                <div class="text-xs text-white/55">IST timeline</div>
+              </div>
+              <div class="mt-3">
+                <canvas id="powerChart" height="140"></canvas>
+              </div>
+            </div>
+            <div class="pill rounded-2xl p-4">
+              <div class="text-xs text-white/60">Best window (next 12h)</div>
+              <div id="bestWindow" class="mt-1 text-sm text-white/85">—</div>
+              <div class="mt-3 soft-border rounded-xl p-3">
+                <div class="text-xs text-white/60">Completion estimate (forecast-integrated)</div>
+                <div id="integratedFinish" class="mt-1 font-semibold mono">—</div>
+                <div id="integratedNote" class="text-[12px] text-white/55 mt-1">—</div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- Sidebar: details / logs -->
+      <section class="glass rounded-3xl p-5">
+        <h3 class="text-lg font-semibold">Live details</h3>
+        <div class="mt-3 space-y-3">
+          <div class="pill rounded-2xl p-4">
+            <div class="text-xs text-white/60">Location resolved</div>
+            <div id="locResolved" class="mt-1 text-sm text-white/85">—</div>
+            <div class="mt-2 grid grid-cols-2 gap-2 text-[12px] text-white/60">
+              <div>Lat: <span id="latVal" class="mono text-white/80">—</span></div>
+              <div>Lon: <span id="lonVal" class="mono text-white/80">—</span></div>
+              <div>Timezone: <span id="tzVal" class="mono text-white/80">—</span></div>
+              <div>Model: <span id="modelVal" class="mono text-white/80">Open‑Meteo</span></div>
+            </div>
+          </div>
+
+          <div class="pill rounded-2xl p-4">
+            <div class="text-xs text-white/60">Drying formula (simplified)</div>
+            <div class="mt-2 text-sm text-white/75 leading-relaxed">
+              We estimate evaporation using <span class="text-white/90">VPD</span> (vapour pressure deficit) from temperature & humidity, then boost by wind and daylight.
+              Output is a calibrated heuristic for trousers (not a lab-grade model).
+            </div>
+            <div class="mt-3 grid grid-cols-2 gap-2 text-[12px]">
+              <div class="soft-border rounded-xl p-2">
+                <div class="text-white/60">VPD</div>
+                <div id="vpdVal" class="mono font-semibold text-white/85">—</div>
+              </div>
+              <div class="soft-border rounded-xl p-2">
+                <div class="text-white/60">Drying index</div>
+                <div id="diVal" class="mono font-semibold text-white/85">—</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="pill rounded-2xl p-4">
+            <div class="text-xs text-white/60">Trouser assumptions</div>
+            <ul class="mt-2 text-sm text-white/75 list-disc list-inside space-y-1">
+              <li>Cotton–synthetic blend, medium thickness</li>
+              <li>Hung with decent airflow</li>
+              <li>Washed and spin-dried (adjust wetness slider if not)</li>
+            </ul>
+          </div>
+
+          <div id="errorBox" class="hidden rounded-2xl p-4" style="background:rgba(251,113,133,.12); border:1px solid rgba(251,113,133,.25)">
+            <div class="text-sm font-semibold">Couldn’t load live weather</div>
+            <div id="errorText" class="mt-1 text-sm text-white/80"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="mt-6 text-xs text-white/50">
+      Built as a single-file app. Weather: Open‑Meteo (free, no key). Times displayed in IST.
+    </footer>
+  </div>
+
+  <script>
+    // ---------- Time helpers (always display IST) ----------
+    const IST_TZ = 'Asia/Kolkata';
+
+    const fmtIST = (d, opts = {}) => new Intl.DateTimeFormat('en-IN', {
+      timeZone: IST_TZ,
+      year: 'numeric', month: 'short', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: undefined,
+      hour12: true,
+      ...opts
+    }).format(d);
+
+    const fmtISTTime = (d) => new Intl.DateTimeFormat('en-IN', {
+      timeZone: IST_TZ,
+      hour: '2-digit', minute: '2-digit', second: '2-digit',
+      hour12: true
+    }).format(d);
+
+    // Parse Open-Meteo local time (no timezone in string) as IST, return Date in UTC-backed instant.
+    function parseLocalISOAsIST(isoLocal){
+      // isoLocal like "2026-04-26T14:00"
+      const m = isoLocal.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/);
+      if(!m) return new Date(isoLocal);
+      const [_, y, mo, da, hh, mm, ss] = m;
+      const utcMs = Date.UTC(+y, +mo-1, +da, +hh, +mm, +(ss||0)) - (330 * 60 * 1000);
+      return new Date(utcMs);
+    }
+
+    function clamp(n, a, b){ return Math.max(a, Math.min(b, n)); }
+
+    // ---------- Drying model ----------
+    function saturationVapourPressure_kPa(Tc){
+      // Tetens formula
+      return 0.6108 * Math.exp((17.27 * Tc) / (Tc + 237.3));
+    }
+
+    function dewPointC(Tc, RH){
+      // Magnus approximation
+      const a = 17.27, b = 237.3;
+      const alpha = ((a * Tc) / (b + Tc)) + Math.log(clamp(RH,1,100) / 100);
+      return (b * alpha) / (a - alpha);
+    }
+
+    function dryingIndex({Tc, RH, windKmh, isDay, placement, sun, air}){
+      const windMs = windKmh / 3.6;
+      const es = saturationVapourPressure_kPa(Tc);
+      const vpd = es * (1 - RH/100); // kPa
+
+      const vpdRef = saturationVapourPressure_kPa(30) * (1 - 0.45); // 30°C, 45% RH
+      const vpdFactor = clamp(vpd / vpdRef, 0.12, 2.8);
+
+      const windRef = 3.0; // m/s
+      const windFactor = clamp((windMs + 0.6) / (windRef + 0.6), 0.35, 2.2);
+
+      const dayFactor = isDay ? 1.08 : 0.62;
+
+      const placementFactor = ({ outdoor: 1.00, balcony: 0.92, indoor: 0.75 })[placement] ?? 1.0;
+      const sunFactor = ({ shade: 1.00, mixed: 1.10, sun: 1.23 })[sun] ?? 1.0;
+      const airFactor = ({ none: 1.00, fan: 1.16, strong: 1.30 })[air] ?? 1.0;
+
+      // Slight temp bonus beyond what VPD captures (helps in high RH scenarios)
+      const tempBonus = clamp(1 + (Tc - 20) * 0.012, 0.85, 1.25);
+
+      const DI = vpdFactor * windFactor * dayFactor * placementFactor * sunFactor * airFactor * tempBonus;
+      return { DI, vpd };
+    }
+
+    function estimateDryingHoursFromDI(DI, wetnessMultiplier){
+      // Calibrated for cotton–synthetic trousers, spin-dried, hung.
+      // baseHours roughly represents moderate conditions in shade.
+      const baseHours = 5.0 * wetnessMultiplier;
+      const hours = baseHours / clamp(DI, 0.12, 3.2);
+      return clamp(hours, 0.6, 36);
+    }
+
+    function scoreFromDI(DI){
+      // Map DI ~[0.2..2.0] to score [0..100]
+      const s = (DI - 0.2) / (2.0 - 0.2);
+      return Math.round(clamp(s, 0, 1) * 100);
+    }
+
+    // Forecast-integrated finish time (hourly steps)
+    function integrateFinish({startDateISTInstant, hourly, settings}){
+      const times = hourly.time;
+      const T = hourly.temperature_2m;
+      const RH = hourly.relative_humidity_2m;
+      const W = hourly.wind_speed_10m;
+
+      // find first hour index >= now
+      const nowMs = startDateISTInstant.getTime();
+      let startIdx = 0;
+      for(let i=0;i<times.length;i++){
+        const ti = parseLocalISOAsIST(times[i]).getTime();
+        if(ti >= nowMs){ startIdx = i; break; }
+      }
+
+      let dryness = 0;
+      const wetnessMultiplier = settings.wetness;
+      // Use same baseHours as estimate function for consistent integration
+      const baseHours = 5.0 * wetnessMultiplier;
+
+      // simulate in 10-minute chunks for smoother completion
+      const dtMin = 10;
+      const dtHrs = dtMin / 60;
+      let tMs = nowMs;
+      const horizonMs = nowMs + 48*3600*1000;
+
+      const idxForTime = (ms) => {
+        // pick the nearest hourly index at/after ms
+        for(let i=startIdx;i<times.length;i++){
+          if(parseLocalISOAsIST(times[i]).getTime() >= ms) return i;
+        }
+        return times.length - 1;
+      };
+
+      while(dryness < 1 && tMs < horizonMs){
+        const i = idxForTime(tMs);
+        const isDay = true; // Open-Meteo hourly does not give is_day by default; approximate via local hour
+        const hour = new Intl.DateTimeFormat('en-IN', {timeZone: IST_TZ, hour:'2-digit', hour12:false}).format(new Date(tMs));
+        const h = parseInt(hour, 10);
+        const dayApprox = (h >= 6 && h <= 18);
+        const { DI } = dryingIndex({
+          Tc: T[i], RH: RH[i], windKmh: W[i],
+          isDay: dayApprox,
+          ...settings
+        });
+        const ratePerHour = clamp(DI, 0.12, 3.2) / baseHours;
+        dryness += ratePerHour * dtHrs;
+        tMs += dtMin * 60 * 1000;
+      }
+
+      const done = dryness >= 1;
+      return {
+        done,
+        finishInstant: new Date(tMs),
+        hours: (tMs - nowMs) / 3600000
+      };
+    }
+
+    // ---------- API ----------
+    async function fetchGeocode(){
+      const queries = [
+        'Chandigarh Sector 8, India',
+        'Sector 8 Chandigarh, India',
+        'Chandigarh, India'
+      ];
+      for(const q of queries){
+        const url = 'https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(q) + '&count=1&language=en&format=json';
+        const r = await fetch(url);
+        if(!r.ok) continue;
+        const j = await r.json();
+        if(j && j.results && j.results.length){
+          const x = j.results[0];
+          return {
+            name: x.name,
+            admin1: x.admin1,
+            country: x.country,
+            latitude: x.latitude,
+            longitude: x.longitude,
+            timezone: x.timezone || IST_TZ
+          };
+        }
+      }
+      // fallback coords near Sector 8
+      return {
+        name:'Chandigarh', admin1:'Chandigarh', country:'India',
+        latitude:30.743, longitude:76.784, timezone: IST_TZ
+      };
+    }
+
+    async function fetchWeather(lat, lon){
+      const params = new URLSearchParams({
+        latitude: lat,
+        longitude: lon,
+        timezone: IST_TZ,
+        forecast_days: '2',
+        temperature_unit: 'celsius',
+        wind_speed_unit: 'kmh',
+        current: 'temperature_2m,relative_humidity_2m,wind_speed_10m,is_day',
+        hourly: 'temperature_2m,relative_humidity_2m,wind_speed_10m'
+      });
+      const url = 'https://api.open-meteo.com/v1/forecast?' + params.toString();
+      const r = await fetch(url);
+      if(!r.ok){
+        const t = await r.text().catch(()=> '');
+        throw new Error('Weather API error: ' + r.status + ' ' + r.statusText + (t?(' — '+t.slice(0,160)) : ''));
+      }
+      return await r.json();
+    }
+
+    // ---------- UI ----------
+    const el = (id) => document.getElementById(id);
+
+    const state = {
+      geo: null,
+      weather: null,
+      settings: {
+        wetness: 1.0,
+        placement: 'outdoor',
+        sun: 'shade',
+        air: 'none'
+      }
+    };
+
+    function setBadge(text, tone='neutral'){
+      const b = el('statusBadge');
+      b.textContent = text;
+      const color = ({
+        good: 'rgba(52,211,153,.16)',
+        warn: 'rgba(251,191,36,.16)',
+        bad: 'rgba(251,113,133,.16)',
+        neutral: 'rgba(255,255,255,.08)'
+      })[tone] || 'rgba(255,255,255,.08)';
+      b.style.background = color;
+      b.style.borderColor = 'rgba(255,255,255,.14)';
+    }
+
+    function formatDuration(hours){
+      const h = Math.floor(hours);
+      const m = Math.round((hours - h) * 60);
+      if(h <= 0) return m + ' min';
+      if(m === 60) return (h+1) + ' hr';
+      return h + ' hr ' + String(m).padStart(2,'0') + ' min';
+    }
+
+    function feelLabelFromScore(score){
+      if(score >= 80) return 'Turbo-dry';
+      if(score >= 60) return 'Fast';
+      if(score >= 40) return 'Okay';
+      if(score >= 20) return 'Slow';
+      return 'Painfully slow';
+    }
+
+    function updateAirButtons(){
+      document.querySelectorAll('.airBtn').forEach(btn => {
+        const on = btn.dataset.air === state.settings.air;
+        btn.style.background = on ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.08)';
+      });
+    }
+
+    function updateAll(){
+      const w = state.weather;
+      if(!w || !w.current) return;
+
+      const c = w.current;
+      const Tc = c.temperature_2m;
+      const RH = c.relative_humidity_2m;
+      const windKmh = c.wind_speed_10m;
+      const isDay = !!c.is_day;
+
+      const fmtNum = (v, d=1) => (typeof v === 'number' && isFinite(v)) ? v.toFixed(d) : '—';
+
+      el('tempVal').textContent = fmtNum(Tc, 1);
+      el('humVal').textContent = (typeof RH === 'number' && isFinite(RH)) ? String(Math.round(RH)) : '—';
+      el('windVal').textContent = fmtNum(windKmh, 1);
+
+      const dp = (typeof Tc === 'number' && typeof RH === 'number') ? dewPointC(Tc, RH) : NaN;
+      el('dewVal').textContent = isFinite(dp) ? dp.toFixed(1) : '—';
+      el('dayVal').textContent = isDay ? 'Day' : 'Night';
+
+      const settings = state.settings;
+      const { DI, vpd } = (typeof Tc === 'number' && typeof RH === 'number' && typeof windKmh === 'number')
+        ? dryingIndex({Tc, RH, windKmh, isDay, ...settings})
+        : { DI: NaN, vpd: NaN };
+
+      const score = isFinite(DI) ? scoreFromDI(DI) : 0;
+      const hours = isFinite(DI) ? estimateDryingHoursFromDI(DI, settings.wetness) : NaN;
+
+      // show in UI
+      el('vpdVal').textContent = isFinite(vpd) ? (vpd.toFixed(3) + ' kPa') : '—';
+      el('diVal').textContent = isFinite(DI) ? DI.toFixed(2) : '—';
+
+      el('scoreText').textContent = isFinite(DI) ? (score + '/100') : '—';
+      el('scoreBar').style.width = isFinite(DI) ? (score + '%') : '0%';
+      el('feelLabel').textContent = isFinite(DI) ? feelLabelFromScore(score) : '—';
+
+      if(isFinite(hours)){
+        const lo = hours * 0.82;
+        const hi = hours * 1.22;
+        el('dryTime').innerHTML = `${formatDuration(hours)} <span class="text-white/65 text-base">(${formatDuration(lo)}–${formatDuration(hi)})</span>`;
+
+        const now = new Date();
+        const eta = new Date(now.getTime() + hours * 3600 * 1000);
+        el('dryEta').textContent = 'Finish by: ' + fmtIST(eta, {hour:'2-digit', minute:'2-digit', day:'2-digit', month:'short'});
+      } else {
+        el('dryTime').textContent = '—';
+        el('dryEta').textContent = 'Finish by: —';
+      }
+
+      // ring
+      const ring = el('ring');
+      const circum = 289;
+      const offset = circum * (1 - score/100);
+      ring.style.strokeDashoffset = offset;
+      el('ringText').textContent = isFinite(DI) ? String(score) : '—';
+
+      // badge
+      const tone = score >= 60 ? 'good' : (score >= 35 ? 'warn' : 'bad');
+      setBadge(isFinite(DI) ? ('Live estimate • ' + feelLabelFromScore(score)) : 'Live estimate unavailable', isFinite(DI) ? tone : 'neutral');
+
+      // chart + best window
+      drawPowerChart();
+      updateIntegratedFinish();
+    }
+
+    function drawPowerChart(){
+      const w = state.weather;
+      if(!w?.hourly) return;
+
+      const canvas = el('powerChart');
+      const ctx = canvas.getContext('2d');
+
+      // handle HiDPI
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.floor(rect.width * dpr);
+      canvas.height = Math.floor(rect.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const times = w.hourly.time;
+      const T = w.hourly.temperature_2m;
+      const RH = w.hourly.relative_humidity_2m;
+      const W = w.hourly.wind_speed_10m;
+
+      const now = new Date();
+      const nowMs = now.getTime();
+
+      // collect next 12 hours
+      const pts = [];
+      for(let i=0;i<times.length;i++){
+        const ti = parseLocalISOAsIST(times[i]);
+        if(ti.getTime() < nowMs) continue;
+        const hour = new Intl.DateTimeFormat('en-IN', {timeZone: IST_TZ, hour:'2-digit', hour12:false}).format(ti);
+        const h = parseInt(hour, 10);
+        const dayApprox = (h >= 6 && h <= 18);
+        const { DI } = dryingIndex({
+          Tc: T[i], RH: RH[i], windKmh: W[i],
+          isDay: dayApprox,
+          ...state.settings
+        });
+        pts.push({ t: ti, di: clamp(DI, 0.1, 3.2) });
+        if(pts.length >= 12) break;
+      }
+
+      // background
+      const Wpx = rect.width, Hpx = rect.height;
+      ctx.clearRect(0,0,Wpx,Hpx);
+
+      // grid
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      for(let i=1;i<4;i++){
+        const y = (Hpx/4)*i;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(Wpx, y);
+        ctx.stroke();
+      }
+
+      if(pts.length < 2){
+        ctx.fillStyle = 'rgba(255,255,255,0.65)';
+        ctx.font = '12px ui-sans-serif, system-ui';
+        ctx.fillText('Forecast chart unavailable', 10, 20);
+        return;
+      }
+
+      const max = Math.max(...pts.map(p=>p.di));
+      const min = Math.min(...pts.map(p=>p.di));
+      const pad = 0.15;
+      const hi = max + pad;
+      const lo = Math.max(0, min - pad);
+
+      const xFor = (i) => (i/(pts.length-1)) * (Wpx-10) + 5;
+      const yFor = (di) => {
+        const n = (di - lo) / (hi - lo);
+        return (1 - n) * (Hpx - 32) + 10;
+      };
+
+      // area fill
+      const grad = ctx.createLinearGradient(0, 0, 0, Hpx);
+      grad.addColorStop(0, 'rgba(110,231,255,0.28)');
+      grad.addColorStop(0.6, 'rgba(167,139,250,0.18)');
+      grad.addColorStop(1, 'rgba(52,211,153,0.06)');
+
+      ctx.beginPath();
+      ctx.moveTo(xFor(0), yFor(pts[0].di));
+      for(let i=1;i<pts.length;i++) ctx.lineTo(xFor(i), yFor(pts[i].di));
+      ctx.lineTo(xFor(pts.length-1), Hpx-18);
+      ctx.lineTo(xFor(0), Hpx-18);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // line
+      ctx.beginPath();
+      ctx.moveTo(xFor(0), yFor(pts[0].di));
+      for(let i=1;i<pts.length;i++) ctx.lineTo(xFor(i), yFor(pts[i].di));
+      ctx.strokeStyle = 'rgba(234,242,255,0.85)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // points
+      for(let i=0;i<pts.length;i++){
+        ctx.beginPath();
+        ctx.arc(xFor(i), yFor(pts[i].di), 2.6, 0, Math.PI*2);
+        ctx.fillStyle = 'rgba(110,231,255,0.9)';
+        ctx.fill();
+      }
+
+      // labels (every 3h)
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.font = '12px ui-sans-serif, system-ui';
+      for(let i=0;i<pts.length;i+=3){
+        const label = new Intl.DateTimeFormat('en-IN', {timeZone: IST_TZ, hour:'2-digit', minute:'2-digit', hour12:true}).format(pts[i].t);
+        ctx.fillText(label.replace(':00',''), xFor(i)-14, Hpx-6);
+      }
+
+      // best window text
+      let best = pts[0];
+      for(const p of pts){ if(p.di > best.di) best = p; }
+      const bestLabel = new Intl.DateTimeFormat('en-IN', {timeZone: IST_TZ, hour:'2-digit', minute:'2-digit', hour12:true}).format(best.t);
+      el('bestWindow').textContent = bestLabel + ' IST (drying power ' + best.di.toFixed(2) + ')';
+    }
+
+    function updateIntegratedFinish(){
+      const w = state.weather;
+      if(!w?.hourly) return;
+
+      const start = new Date();
+      const res = integrateFinish({
+        startDateISTInstant: start,
+        hourly: w.hourly,
+        settings: state.settings
+      });
+
+      if(res.done){
+        el('integratedFinish').textContent = fmtIST(res.finishInstant, {hour:'2-digit', minute:'2-digit', day:'2-digit', month:'short'});
+        el('integratedNote').textContent = 'Approx. ' + formatDuration(res.hours) + ' from now (integrates hourly forecast).';
+      } else {
+        el('integratedFinish').textContent = 'Not within 48h';
+        el('integratedNote').textContent = 'Conditions are too weak or forecast horizon is limited.';
+      }
+    }
+
+    function setError(msg){
+      el('errorBox').classList.remove('hidden');
+      el('errorText').textContent = msg;
+      setBadge('Offline estimate (no live weather)', 'bad');
+    }
+
+    function clearError(){
+      el('errorBox').classList.add('hidden');
+      el('errorText').textContent = '';
+    }
+
+    async function load(){
+      clearError();
+      setBadge('Loading live weather…', 'neutral');
+
+      try{
+        const t0 = performance.now();
+        const geo = await fetchGeocode();
+        state.geo = geo;
+
+        el('locLabel').textContent = 'Chandigarh Sector 8';
+        el('locResolved').textContent = [geo.name, geo.admin1, geo.country].filter(Boolean).join(', ');
+        el('latVal').textContent = geo.latitude.toFixed(4);
+        el('lonVal').textContent = geo.longitude.toFixed(4);
+        el('tzVal').textContent = IST_TZ;
+
+        const weather = await fetchWeather(geo.latitude, geo.longitude);
+        state.weather = weather;
+
+        const fetchedAt = new Date();
+        el('fetchStamp').textContent = 'Fetched: ' + fmtIST(fetchedAt, {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+
+        const apiTime = weather?.current?.time;
+        if(apiTime){
+          const apiInstant = parseLocalISOAsIST(apiTime);
+          el('apiStamp').textContent = 'API time: ' + fmtIST(apiInstant, {hour:'2-digit', minute:'2-digit', day:'2-digit', month:'short'});
+        } else {
+          el('apiStamp').textContent = 'API time: —';
+        }
+
+        const dt = performance.now() - t0;
+        setBadge('Live estimate • updated in ' + Math.round(dt) + 'ms', 'good');
+
+        updateAll();
+      } catch(err){
+        console.error(err);
+        setError(err?.message || String(err));
+      }
+    }
+
+    // ---------- Controls ----------
+    el('refreshBtn').addEventListener('click', () => load());
+
+    el('wetness').addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      state.settings.wetness = v;
+      el('wetnessLabel').textContent = v.toFixed(2) + '×';
+      updateAll();
+    });
+
+    el('placement').addEventListener('change', (e) => {
+      state.settings.placement = e.target.value;
+      updateAll();
+    });
+
+    el('sun').addEventListener('change', (e) => {
+      state.settings.sun = e.target.value;
+      updateAll();
+    });
+
+    document.querySelectorAll('.airBtn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.settings.air = btn.dataset.air;
+        updateAirButtons();
+        updateAll();
+      });
+    });
+
+    el('copyBtn').addEventListener('click', async () => {
+      const w = state.weather?.current;
+      if(!w) return;
+      const now = new Date();
+      const summary = [
+        'DryFit — Chandigarh Sector 8 (IST)',
+        'Garment: Cotton–synthetic trousers',
+        `Now (${fmtIST(now, {hour:'2-digit', minute:'2-digit', second:'2-digit'})}): ${w.temperature_2m}°C, RH ${w.relative_humidity_2m}%, wind ${w.wind_speed_10m} km/h`,
+        `Estimated drying time: ${el('dryTime').innerText.replace(/\s+/g,' ').trim()}`,
+        `${el('dryEta').innerText}`,
+        `API time: ${el('apiStamp').innerText.replace('API time:','').trim()}`,
+        'Data: https://open-meteo.com/'
+      ].join('\n');
+      try{
+        await navigator.clipboard.writeText(summary);
+        setBadge('Copied summary to clipboard', 'good');
+        setTimeout(()=> updateAll(), 1200);
+      } catch(e){
+        setBadge('Copy failed (clipboard blocked)', 'warn');
+      }
+    });
+
+    function startClock(){
+      const tick = () => el('clockIST').textContent = fmtISTTime(new Date());
+      tick();
+      setInterval(tick, 1000);
+    }
+
+    // Initial UI setup
+    updateAirButtons();
+    startClock();
+    load();
+
+    // Auto-refresh every 10 minutes
+    setInterval(load, 10 * 60 * 1000);
+
+    // Redraw chart on resize
+    let rT;
+    window.addEventListener('resize', () => {
+      clearTimeout(rT);
+      rT = setTimeout(() => { drawPowerChart(); }, 120);
+    });
+  </script>
+</body>
+</html>
